@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars (gitignored) and fill in.
+
+telegram_chat_ids = "123456789"
+
+# If fwkion.com is a Route 53 hosted zone, set its id and Terraform creates
+# all DNS records. Otherwise leave it out and follow "DNS elsewhere" in the
+# README.
+# route53_zone_id = "Z0123456789ABCDEFGHIJ"
+
+# Optional
+# owner_phone = "+447700900123"
+# lambda_reserved_concurrency = 5
+# region = "eu-west-2"

@@ -11,12 +11,15 @@ woof
 │   ├── index.html    landing → "I've found this dog" form → thank-you
 │   ├── app.js        visit recording, geolocation, maps, claim form
 │   ├── fingerprint.js  device/browser/network fingerprint
-│   ├── config.js     apiBase, ownerPhone, photoUrl… (overwrite at deploy)
+│   ├── mode.js       tag visit or picture-only, decided before first paint
+│   ├── config.js     local-dev config (Terraform deploys its own)
 │   └── vendor/leaflet/ Leaflet 1.9.4 (BSD-2), map library
 ├── api/              one Lambda function (Node.js 22, zero dependencies)
 │   ├── handler.mjs   routes
 │   └── lib/          store (DynamoDB / local file), notify (Telegram),
 │                     context (IP, headers, geo-IP), validate, w3w
+├── infra/            Terraform: S3, CloudFront (+ 2 functions), Lambda,
+│                     DynamoDB, SSM, ACM, Route 53 (optional)
 ├── dev/server.mjs    local server: web/ + /api → handler
 └── test/             node:test suite
 ```
@@ -112,60 +115,101 @@ example 1 year) so old visits expire.
 3. Send any message in the group, then open
    `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id`
    (a negative number such as `-1001234567890`).
-4. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_IDS` on the Lambda. Several
-   chat ids can be comma-separated.
+4. Put the chat id in `infra/terraform.tfvars` (`telegram_chat_ids`; several
+   can be comma-separated) and the token in SSM after the first deploy (see
+   below). For local dev, both go in `.env`.
 
 Turn on notifications for that group, and maybe a custom sound, so a found
 alert is hard to miss.
 
-## Lambda configuration
+## Deploy to AWS (Terraform)
 
-| Env var | Required | Purpose |
-|---|---|---|
-| `TABLE_NAME` | yes | DynamoDB table, partition key `id` (String) |
-| `TAG_KEY` | yes | must match `tagKey` in `web/config.js`; requests without `?t=<key>` get 404 |
-| `TELEGRAM_BOT_TOKEN` | yes | bot token |
-| `TELEGRAM_CHAT_IDS` | yes | comma-separated chat ids |
-| `DOG_NAME` | no | used in *your* notifications only (default "the dog") |
-| `DISPLAY_TZ` | no | time zone for timestamps (default `Europe/London`) |
-| `W3W_API_KEY` | no | resolve what3words to coordinates |
-| `IP_LOOKUP` | no | `off` disables the ipwho.is lookup |
-| `ALLOWED_ORIGIN` | no | CORS origin if the API is on a different domain (default `*`) |
+```
+                 HTTPS://WOOF.FWKION.COM/T/<key>
+                               │
+                     CloudFront (ACM cert, HTTP/3)
+          ┌────────────────────┴────────────────────┐
+   /* site-rewrite fn                        /api/* api-gate fn
+   (/T/<key> → index.html)          (404 unless POST with ?t=<key>)
+          │ OAC                                     │ OAC (SigV4)
+   S3 bucket (private)                 Lambda Function URL (AWS_IAM)
+                                                    │
+                                  DynamoDB · SSM (bot token) · Telegram
+```
 
-Runtime: `nodejs22.x`, handler `handler.handler`, zip the contents of
-`api/`. The AWS SDK comes with the runtime, so there is nothing to install.
-IAM: `dynamodb:PutItem` and `dynamodb:UpdateItem` on the table. Allow a
-timeout of about 10 s, because the function waits for Telegram before
-responding.
+Everything is in `infra/`. The tag key is set once, as the `tag_key`
+variable, and Terraform passes it to the page's `config.js`, the edge gate
+and the Lambda. The Lambda's URL accepts only requests signed by this
+CloudFront distribution, so nobody can call it directly and skip the gate.
 
-## Notes for the Terraform step
+### What you need
 
-Recommended shape: **one CloudFront distribution for `woof.fwkion.com`**
-- default behaviour → S3 bucket (private, Origin Access Control), `index.html`
-  as default root object
-- `/api/*` behaviour → API Gateway HTTP API (or a Lambda Function URL with
-  OAC), caching disabled, all methods allowed, **query strings forwarded**,
-  and the `infra/cloudfront/api-gate.js` CloudFront Function on viewer-request
-  (`templatefile(..., { tag_key = var.tag_key })`)
-- default behaviour → the `infra/cloudfront/site-rewrite.js` CloudFront
-  Function on viewer-request (serves `index.html` for `/T/<key>`)
-- origin request policy for `/api/*` must forward `User-Agent`,
-  `Accept-Language`, `Sec-CH-UA*`, and **`CloudFront-Viewer-Address`** plus
-  the `CloudFront-Viewer-*` geo headers (country, city, region, postal code,
-  lat/long, time zone, ASN). Those give the real client IP and free geo-IP.
-- ACM certificate in us-east-1, Route 53 alias record
-- to get the high-entropy client hints (phone model) on the *first* request,
-  add a response headers policy on the default behaviour with
-  `Accept-CH: Sec-CH-UA-Model, Sec-CH-UA-Platform-Version, Sec-CH-UA-Full-Version-List`
-  (the JS collects them anyway, so this is optional)
+- Terraform ≥ 1.6 and the AWS CLI, logged in to your account
+  (`aws sts get-caller-identity` works).
+- Region: `eu-west-2` (London) by default. CloudFront and its certificate
+  are global; the certificate is created in `us-east-1` as CloudFront requires.
 
-With the API on the same origin there is no CORS, and `config.js` keeps
-`apiBase: '/api'`.
+### First deploy
 
-Abuse protection: the edge gate stops untagged requests, but the key is
-readable on the tag, so also set API Gateway stage throttling (for example
-5 rps, burst 10) and/or a low reserved concurrency on the Lambda, so a
-script can't flood your phones or your bill.
+```sh
+cd infra
+cp terraform.tfvars.example terraform.tfvars   # set telegram_chat_ids
+terraform init
+```
+
+**If `fwkion.com` is a Route 53 hosted zone**, set `route53_zone_id` in
+`terraform.tfvars`, then:
+
+```sh
+terraform apply
+```
+
+**If DNS is elsewhere (e.g. GoDaddy)**, do it in two steps, because the
+certificate must be validated before CloudFront can use it:
+
+```sh
+terraform apply -target=aws_acm_certificate.site
+terraform output dns_records_to_add    # add the "certificate validation" CNAME
+terraform apply                         # waits until the certificate is issued
+terraform output dns_records_to_add    # add the "site" CNAME: woof → dxxxx.cloudfront.net
+```
+
+Then store the Telegram token. It goes straight into SSM Parameter Store,
+never into Terraform state or this repo:
+
+```sh
+eval "$(terraform output -raw set_telegram_token_command)"
+```
+
+Scan the tag (or open `terraform output -raw tag_url` on your phone). You
+should get a Telegram message within a few seconds. If not, check the
+Lambda logs: `aws logs tail $(terraform output -raw lambda_log_group) --follow`.
+
+### Later deploys
+
+`terraform apply` re-uploads changed site files, redeploys the Lambda when
+`api/` changes and clears CloudFront's cache (set `invalidate_on_deploy =
+false` if you don't have the AWS CLI locally).
+
+### Notes
+
+- **Cost** at dog-tag volumes is pennies: CloudFront Functions about
+  $0.10/million, Lambda and DynamoDB on demand, S3 storage of about 1 MB.
+  The fixed costs are the SSM parameter (free, standard tier) and Route 53
+  ($0.50/month per hosted zone, if used).
+- **Abuse guard**: untagged traffic stops at the edge. The key is readable
+  on the tag, so if someone scripts against it, set
+  `lambda_reserved_concurrency` (for example 5). New AWS accounts with a
+  total concurrency limit of 10 can't reserve any; ask AWS for the normal
+  limit first.
+- **Records** are kept indefinitely, with point-in-time recovery, and the
+  table has deletion protection on. Browse them in the DynamoDB console
+  (table `woof-events`).
+- **The browser hashes each API request body** (`x-amz-content-sha256`),
+  because AWS requires that for POSTs to a Lambda URL behind CloudFront
+  origin access control.
+- **Tests**: `cd infra && terraform test` checks the plan against a mocked
+  AWS (no account needed).
 
 **QR code**: encode `HTTPS://WOOF.FWKION.COM/T/CJPRGKK7` exactly, in
 uppercase (see "Only tag scans run the backend" above).

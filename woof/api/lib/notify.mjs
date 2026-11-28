@@ -1,7 +1,9 @@
 // Phone notifications via a Telegram bot.
 //
 // Env:
-//   TELEGRAM_BOT_TOKEN  token from @BotFather
+//   TELEGRAM_BOT_TOKEN  token from @BotFather (local dev, via .env)
+//   TELEGRAM_BOT_TOKEN_PARAM  in AWS instead: name of the SSM SecureString
+//                       parameter holding the token, read once per cold start
 //   TELEGRAM_CHAT_IDS   comma-separated chat ids (a group with both of you
 //                       in it is easiest: one id, everyone gets pinged)
 //   DISPLAY_TZ          time zone for timestamps in messages (default Europe/London)
@@ -12,11 +14,36 @@
 
 const API = 'https://api.telegram.org';
 
-function config() {
-  return {
-    token: process.env.TELEGRAM_BOT_TOKEN,
-    chats: (process.env.TELEGRAM_CHAT_IDS || '').split(',').map((s) => s.trim()).filter(Boolean),
-  };
+const PLACEHOLDER = 'CHANGE_ME';
+
+function chats() {
+  return (process.env.TELEGRAM_CHAT_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+// The token comes from the environment, or from SSM Parameter Store so it
+// never sits in Lambda config or Terraform state. Cached per container; a
+// failed read is retried on the next message.
+let tokenPromise;
+function botToken() {
+  if (process.env.TELEGRAM_BOT_TOKEN) return Promise.resolve(process.env.TELEGRAM_BOT_TOKEN);
+  const name = process.env.TELEGRAM_BOT_TOKEN_PARAM;
+  if (!name) return Promise.resolve(undefined);
+  tokenPromise ??= (async () => {
+    const { SSMClient, GetParameterCommand } = await import('@aws-sdk/client-ssm');
+    const res = await new SSMClient({}).send(new GetParameterCommand({ Name: name, WithDecryption: true }));
+    const value = res.Parameter?.Value;
+    if (!value || value === PLACEHOLDER) {
+      console.error(`Telegram token not set: put it in SSM parameter ${name}`);
+      tokenPromise = undefined;
+      return undefined;
+    }
+    return value;
+  })().catch((err) => {
+    tokenPromise = undefined;
+    console.error('reading Telegram token from SSM failed', err);
+    return undefined;
+  });
+  return tokenPromise;
 }
 
 // Where messages go. Replaceable (setTransport) so the in-browser test
@@ -31,13 +58,14 @@ function call(method, params, opts) {
 }
 
 async function telegram(method, params, { fetchImpl = fetch } = {}) {
-  const { token, chats } = config();
-  if (!token || chats.length === 0) {
+  const token = await botToken();
+  const ids = chats();
+  if (!token || ids.length === 0) {
     console.log(`[notify:${method}]`, method === 'sendMessage' ? `\n${params.text}\n` : JSON.stringify(params));
     return;
   }
   const results = await Promise.allSettled(
-    chats.map(async (chat_id) => {
+    ids.map(async (chat_id) => {
       const res = await fetchImpl(`${API}/bot${token}/${method}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },

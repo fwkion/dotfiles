@@ -185,3 +185,27 @@ test('CloudFront site rewrite serves the page for /T/<key>', async () => {
   assert.equal(uri('/vendor/leaflet/leaflet.js'), '/vendor/leaflet/leaflet.js');
   assert.equal(uri('/T/a/b'), '/T/a/b');
 });
+
+test('handles a Lambda Function URL event as forwarded by CloudFront', async () => {
+  process.env.TAG_KEY = 'K3Y';
+  try {
+    const body = Buffer.from(JSON.stringify({ client: { visitorId: 'v1' } })).toString('base64');
+    const r = await handler({
+      version: '2.0',
+      rawPath: '/api/visit',
+      rawQueryString: 't=K3Y',
+      queryStringParameters: { t: 'K3Y' },
+      headers: { 'cloudfront-viewer-address': '198.51.100.7:40000', 'cloudfront-viewer-city': 'Leeds', 'x-amz-content-sha256': 'abc' },
+      body,
+      isBase64Encoded: true,
+      requestContext: { http: { method: 'POST', sourceIp: '130.176.12.34' } },
+    });
+    assert.equal(r.statusCode, 201);
+    const item = (await getStore().all())[JSON.parse(r.body).id];
+    assert.equal(item.server.ip, '198.51.100.7');
+    assert.equal(item.server.cloudfront.city, 'Leeds');
+    assert.equal(item.client.visitorId, 'v1');
+  } finally {
+    delete process.env.TAG_KEY;
+  }
+});

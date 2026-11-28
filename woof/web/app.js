@@ -24,13 +24,27 @@
   // ---------------------------------------------------------------------------
   // API
 
+  // CloudFront signs requests to the Lambda (origin access control), and for
+  // POSTs AWS requires the SHA-256 of the body in x-amz-content-sha256.
+  function sha256Hex(text) {
+    if (!(window.crypto && crypto.subtle && window.TextEncoder)) return Promise.resolve(null);
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    }, function () { return null; });
+  }
+
   function post(path, body) {
     var url = API + path + (tag ? '?t=' + encodeURIComponent(tag) : '');
-    return fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      keepalive: true, // survive the visitor closing the tab
+    var json = JSON.stringify(body);
+    return sha256Hex(json).then(function (hash) {
+      var headers = { 'content-type': 'application/json' };
+      if (hash) headers['x-amz-content-sha256'] = hash;
+      return fetch(url, {
+        method: 'POST',
+        headers: headers,
+        body: json,
+        keepalive: true, // survive the visitor closing the tab
+      });
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (json) {
         if (!res.ok) throw new Error(json.error || 'HTTP ' + res.status);
