@@ -43,6 +43,10 @@ main, footer { max-width: 440px; margin: 0 auto; }
 
 h1 { text-align: center; font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
 p { margin: 0; }
+/* Centred column: picture, titles, intro text, status and notes. Form
+   fields stay left-aligned so labels line up with their inputs. */
+#home > p, #thanks > p, #found-form > p:not(.error), .note { text-align: center; }
+.note .link, #thanks .link { justify-self: center; }
 .tag-mini { width: 96px; height: auto; display: block; justify-self: center; }
 .photo { width: 120px; height: 120px; object-fit: cover; border-radius: 50%; }
 
@@ -93,6 +97,6 @@ input:focus, textarea:focus { outline: none; border-color: var(--fg); background
 
 .error { color: var(--error); font-weight: 600; }
 
-footer { margin-top: 48px; color: var(--muted); font-size: 0.78rem; line-height: 1.45; }
+footer { text-align: center; margin-top: 48px; color: var(--muted); font-size: 0.78rem; line-height: 1.45; }
 
 [hidden] { display: none !important; }
