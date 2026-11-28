@@ -49,6 +49,11 @@ anything:
 |---|---|
 | Edge, site (`infra/cloudfront/site-rewrite.js`) | Serves `index.html` for `/T/<anything>`, so the tag URL works on a static S3 site. |
 | Page (`mode.js`, `app.js`) | `mode.js` runs in `<head>` and reads the key from the path (case-insensitive) before anything is drawn. Without the right key the page is only the tag picture (`web/tag.jpg`) on white: nothing is collected, no API is called, no location prompt. With it, the app shows and every API call carries `?t=<key>`. |
+
+The QR code in `web/tag.jpg` deliberately decodes to `HTTPS://GOOGLE.COM`,
+a decoy, so the picture on the public page never gives the key away. Only
+the physical tag carries the real `/T/<key>` code. Don't replace it with
+the real artwork.
 | Edge, API (`infra/cloudfront/api-gate.js`) | CloudFront Function on `/api/*` returns 404 unless it's a POST with the right `?t=`. API Gateway and Lambda never run, so a bot hammering the API costs only CloudFront Function invocations. |
 | Lambda (`TAG_KEY`) | Returns 404 before touching DynamoDB or Telegram (backstop). |
 
