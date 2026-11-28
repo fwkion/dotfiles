@@ -51,6 +51,7 @@ export async function build() {
     '<link rel="stylesheet" href="styles.css">',
     '<link rel="stylesheet" href="harness.css">',
     body
+      .replace(/(src|href)="\/(?!\/)/g, '$1="')
       .replace('<script src="config.js"></script>', '<script src="harness-pre.js"></script>\n  <script src="config.js"></script>')
       .replace(/(\s*<script src="config.js">)/, `\n${consoleHtml}$1`)
       .trim(),

@@ -38,21 +38,27 @@ from a phone, use a tunnel such as `cloudflared tunnel --url http://localhost:80
 
 ## Only tag scans run the backend
 
-The QR code points at `https://woof.fwkion.com/?t=8ulAfiYb`. The key
-(`tagKey` in `web/config.js`) isn't secret, because it's printed on the tag.
-It keeps crawlers, link previews and people typing the address from running
+The QR code points at **`HTTPS://WOOF.FWKION.COM/T/CJPRGKK7`**. It's all
+caps on purpose: QR codes store uppercase letters and digits more compactly,
+so the code is less dense and scans more reliably. The key (`tagKey` in
+`web/config.js`) isn't secret, because it's printed on the tag. It keeps
+crawlers, link previews and people typing the address from running
 anything:
 
-| Layer | Without the key |
+| Layer | What it does |
 |---|---|
-| Page (`app.js`) | Shows the page, collects nothing, calls no API, never asks for location. "I've found this dog" is replaced by "scan the QR code on my tag". |
-| Edge (`infra/cloudfront/api-gate.js`) | CloudFront Function on `/api/*` returns 404. API Gateway and Lambda never run, so a bot hammering the API costs only CloudFront Function invocations. |
+| Edge, site (`infra/cloudfront/site-rewrite.js`) | Serves `index.html` for `/T/<anything>`, so the tag URL works on a static S3 site. |
+| Page (`app.js`) | Reads the key from the path (case-insensitive). Without the right key it shows the page but collects nothing, calls no API and never asks for location. "I've found this dog" is replaced by "scan the QR code on my tag". With it, every API call carries `?t=<key>`. |
+| Edge, API (`infra/cloudfront/api-gate.js`) | CloudFront Function on `/api/*` returns 404 unless it's a POST with the right `?t=`. API Gateway and Lambda never run, so a bot hammering the API costs only CloudFront Function invocations. |
 | Lambda (`TAG_KEY`) | Returns 404 before touching DynamoDB or Telegram (backstop). |
+
+Page assets use absolute paths (`/app.js`, …) because the page is served
+from `/T/<key>`.
 
 To change the key, update `tagKey`, `TAG_KEY` and the Terraform variable
 together, and print a new QR code. Old tags then stop working.
 
-Locally, open `http://localhost:8080/?t=8ulAfiYb`.
+Locally, open `http://localhost:8080/T/CJPRGKK7`.
 
 ## What gets captured
 
@@ -136,6 +142,8 @@ Recommended shape: **one CloudFront distribution for `woof.fwkion.com`**
   OAC), caching disabled, all methods allowed, **query strings forwarded**,
   and the `infra/cloudfront/api-gate.js` CloudFront Function on viewer-request
   (`templatefile(..., { tag_key = var.tag_key })`)
+- default behaviour → the `infra/cloudfront/site-rewrite.js` CloudFront
+  Function on viewer-request (serves `index.html` for `/T/<key>`)
 - origin request policy for `/api/*` must forward `User-Agent`,
   `Accept-Language`, `Sec-CH-UA*`, and **`CloudFront-Viewer-Address`** plus
   the `CloudFront-Viewer-*` geo headers (country, city, region, postal code,
@@ -154,6 +162,6 @@ readable on the tag, so also set API Gateway stage throttling (for example
 5 rps, burst 10) and/or a low reserved concurrency on the Lambda, so a
 script can't flood your phones or your bill.
 
-**QR code**: encode `https://woof.fwkion.com/?t=8ulAfiYb` (see "Only tag
-scans run the backend" above).
+**QR code**: encode `HTTPS://WOOF.FWKION.COM/T/CJPRGKK7` exactly, in
+uppercase (see "Only tag scans run the backend" above).
 Use high error correction (level H), because tags get scratched.

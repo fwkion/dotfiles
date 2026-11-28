@@ -4,19 +4,19 @@ window.WOOF_CONFIG = {
   // the Lambda). Use a full URL if the API is on its own domain.
   apiBase: '/api',
 
-  // The QR code points at https://woof.fwkion.com/?t=<tagKey>. Only visits
-  // carrying this key record anything or call the API (the key isn't secret:
-  // it is printed on the tag; it just keeps bots and stray visits from
-  // running the backend). Must match TAG_KEY on the Lambda and in the
-  // CloudFront function. Empty = no gate (local experiments only).
-  tagParam: 't',
-  tagKey: '8ulAfiYb',
+  // The QR code points at HTTPS://WOOF.FWKION.COM/T/<tagKey> (all caps keeps
+  // the QR code small). Only visits on that URL record anything or call the
+  // API. The key isn't secret (it is printed on the tag); it keeps bots and
+  // stray visits from running the backend. Must match TAG_KEY on the Lambda
+  // and in the CloudFront function. Empty = no gate (local experiments only).
+  tagKey: 'CJPRGKK7',
 
   // Optional: shown as "Call" / "WhatsApp" buttons. International format,
   // e.g. "+447700900123". Leave empty to hide.
   ownerPhone: '',
 
-  // Optional: a photo helps a finder confirm it's the right dog. e.g. "dog.jpg"
+  // Optional: a photo helps a finder confirm it's the right dog. Use an
+  // absolute path (the page is served at /T/<key>), e.g. "/dog.jpg".
   photoUrl: '',
 
   // Ask for the visitor's location as soon as the page opens (recommended:

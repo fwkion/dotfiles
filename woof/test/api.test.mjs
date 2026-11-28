@@ -173,3 +173,15 @@ test('CloudFront edge function only lets tagged POSTs through', async () => {
   assert.equal(gate(req('POST')).statusCode, 404);
   assert.equal(gate(req('GET', 'k3y')).statusCode, 404);
 });
+
+test('CloudFront site rewrite serves the page for /T/<key>', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../infra/cloudfront/site-rewrite.js', import.meta.url), 'utf8');
+  const rewrite = new Function(`${src}; return handler;`)();
+  const uri = (u) => rewrite({ request: { method: 'GET', uri: u, querystring: {} } }).uri;
+  assert.equal(uri('/T/CJPRGKK7'), '/index.html');
+  assert.equal(uri('/t/cjprgkk7/'), '/index.html');
+  assert.equal(uri('/app.js'), '/app.js');
+  assert.equal(uri('/vendor/leaflet/leaflet.js'), '/vendor/leaflet/leaflet.js');
+  assert.equal(uri('/T/a/b'), '/T/a/b');
+});

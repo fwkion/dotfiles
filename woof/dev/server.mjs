@@ -56,6 +56,9 @@ createServer(async (req, res) => {
       res.end(result.body);
       return;
     }
+    // The tag URL /T/<key> is the app page (CloudFront does the same rewrite
+    // in production: infra/cloudfront/site-rewrite.js).
+    if (/^\/t\/[^/]+\/?$/i.test(url.pathname)) url.pathname = '/index.html';
     let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
     if (path.endsWith('/')) path += 'index.html';
     const file = join(root, path);

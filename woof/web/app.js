@@ -5,13 +5,15 @@
   var API = (cfg.apiBase || '/api').replace(/\/+$/, '');
   var $ = function (id) { return document.getElementById(id); };
 
-  // Only a visit from the QR tag (URL carries ?t=<tagKey>) talks to the API,
-  // so crawlers and stray visits never run the backend. The key also goes on
-  // every API call, where CloudFront and the Lambda check it again.
-  var TAG_PARAM = cfg.tagParam || 't';
-  var tag = new URLSearchParams(location.search).get(TAG_PARAM);
-  if (window.__woof && window.__woof.simulateScan) tag = cfg.tagKey; // artifact test bench
-  var tagged = !cfg.tagKey || tag === cfg.tagKey;
+  // Only a visit from the QR tag (https://woof.fwkion.com/T/<tagKey>) talks
+  // to the API, so crawlers and stray visits never run the backend. The key
+  // also goes on every API call (?t=<key>), where CloudFront and the Lambda
+  // check it again. Matched case-insensitively in case someone types it.
+  var tagKey = String(cfg.tagKey || '').toUpperCase();
+  var pathMatch = location.pathname.match(/^\/t\/([^\/]+)\/?$/i);
+  var tag = pathMatch ? decodeURIComponent(pathMatch[1]).toUpperCase() : null;
+  if (window.__woof && window.__woof.simulateScan) tag = tagKey; // artifact test bench
+  var tagged = !tagKey || tag === tagKey;
 
   var state = {
     visitId: null,
@@ -26,7 +28,7 @@
   // API
 
   function post(path, body) {
-    var url = API + path + (tag ? '?' + TAG_PARAM + '=' + encodeURIComponent(tag) : '');
+    var url = API + path + (tag ? '?t=' + encodeURIComponent(tag) : '');
     return fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
