@@ -41,9 +41,9 @@ main, footer { max-width: 440px; margin: 0 auto; }
 #home, #found-form, #thanks { display: grid; gap: 16px; padding-top: 8vh; }
 #found-form { padding-top: 0; }
 
-h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+h1 { text-align: center; font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
 p { margin: 0; }
-.tag-mini { width: 96px; height: auto; display: block; }
+.tag-mini { width: 96px; height: auto; display: block; justify-self: center; }
 .photo { width: 120px; height: 120px; object-fit: cover; border-radius: 50%; }
 
 .btn {
