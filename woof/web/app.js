@@ -5,15 +5,12 @@
   var API = (cfg.apiBase || '/api').replace(/\/+$/, '');
   var $ = function (id) { return document.getElementById(id); };
 
-  // Only a visit from the QR tag (https://woof.fwkion.com/T/<tagKey>) talks
-  // to the API, so crawlers and stray visits never run the backend. The key
-  // also goes on every API call (?t=<key>), where CloudFront and the Lambda
-  // check it again. Matched case-insensitively in case someone types it.
-  var tagKey = String(cfg.tagKey || '').toUpperCase();
-  var pathMatch = location.pathname.match(/^\/t\/([^\/]+)\/?$/i);
-  var tag = pathMatch ? decodeURIComponent(pathMatch[1]).toUpperCase() : null;
-  if (window.__woof && window.__woof.simulateScan) tag = tagKey; // artifact test bench
-  var tagged = !tagKey || tag === tagKey;
+  // mode.js (in <head>) already decided whether this visit came from the tag
+  // (HTTPS://WOOF.FWKION.COM/T/<tagKey>). Only tag visits talk to the API, so
+  // crawlers and stray visits never run the backend. The key goes on every
+  // API call (?t=<key>), where CloudFront and the Lambda check it again.
+  var tagged = document.documentElement.getAttribute('data-mode') === 'tag';
+  var tag = window.WOOF_TAG || null;
 
   var state = {
     visitId: null,
@@ -99,12 +96,12 @@
   function startLocation() {
     if (!('geolocation' in navigator)) {
       setStatus('');
-      showBanner('📍 Your browser can\'t share its location, but you can still point to where you are on the map.', 'Open the form');
+      showBanner('Your browser can\'t share its location, but you can still show where you are on the map.', 'Open the form');
       $('loc-btn').onclick = openForm;
       return;
     }
     if (state.watchId !== null) return;
-    setStatus('📍 Finding your location…');
+    setStatus('Finding your location…');
     $('here-gps').disabled = true;
 
     state.watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, {
@@ -126,7 +123,7 @@
     var p = toPoint(pos);
     state.position = p;
     $('loc-banner').hidden = true;
-    setStatus('✅ Thank you! My family can see where I am (±' + Math.round(p.accuracy) + ' m).');
+    setStatus('Thank you. My family can see where I am (±' + Math.round(p.accuracy) + ' m).');
     $('here-gps').disabled = false;
     if (pickers.here) pickers.here.setFromDevice(p);
     maybeSendLocation(p);
@@ -138,11 +135,11 @@
     setStatus('');
     if (err.code === 1) {
       showBanner(
-        '📍 Location sharing is off. If you\'ve found me, you can still show my family where you are on the map.',
+        'Location sharing is off. If you\'ve found me, you can still show my family where you are on the map.',
         'Try sharing location again'
       );
     } else {
-      showBanner('📍 Couldn\'t get your location just now.', 'Try again');
+      showBanner('Couldn\'t get your location just now.', 'Try again');
     }
   }
 
@@ -165,7 +162,7 @@
 
     function render() {
       coordsEl.textContent = point
-        ? (point.source === 'device' ? '📍 Your location' : '📌 Pinned') + ': ' + point.lat.toFixed(5) + ', ' + point.lon.toFixed(5) +
+        ? (point.source === 'device' ? 'Your location' : 'Pinned') + ': ' + point.lat.toFixed(5) + ', ' + point.lon.toFixed(5) +
           (point.accuracy ? ' (±' + Math.round(point.accuracy) + ' m)' : '')
         : 'No location yet';
     }
@@ -185,7 +182,7 @@
       }
       if (circle) { circle.remove(); circle = null; }
       if (p.accuracy && p.accuracy < 5000) {
-        circle = L.circle(ll, { radius: p.accuracy, weight: 1, color: '#f59e0b', fillOpacity: 0.12 }).addTo(map);
+        circle = L.circle(ll, { radius: p.accuracy, weight: 1, color: '#111111', fillOpacity: 0.08 }).addTo(map);
       }
       render();
     }
@@ -333,7 +330,6 @@
   if (cfg.photoUrl) {
     $('photo').src = cfg.photoUrl;
     $('photo').hidden = false;
-    $('paw').hidden = true;
   }
   if (cfg.ownerPhone) {
     var tel = 'tel:' + cfg.ownerPhone.replace(/[^\d+]/g, '');
@@ -347,13 +343,9 @@
   // ---------------------------------------------------------------------------
   // Not opened from the tag: show the page, but record and send nothing.
 
-  if (!tagged) {
-    $('home-title').textContent = 'Hi there! 👋';
-    $('found-btn').hidden = true;
-    $('untagged-note').hidden = false;
-    $('privacy').hidden = true; // nothing is recorded on this visit
-    return;
-  }
+  // Not from the tag: the page shows only the tag picture (CSS), and nothing
+  // is recorded or sent.
+  if (!tagged) return;
 
   // ---------------------------------------------------------------------------
   // Kick off location request
@@ -361,6 +353,6 @@
   if (cfg.autoRequestLocation !== false) {
     startLocation();
   } else {
-    showBanner('📍 Sharing your location lets my family know where I am, even if you don\'t fill anything in.');
+    showBanner('Sharing your location tells my family where I am, even if you don\'t fill anything in.');
   }
 })();

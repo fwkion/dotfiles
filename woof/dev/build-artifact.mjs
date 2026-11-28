@@ -18,6 +18,8 @@ const r = (p) => join(root, p);
 export const FILES = {
   'styles.css': 'web/styles.css',
   'config.js': 'web/config.js',
+  'mode.js': 'web/mode.js',
+  'tag.jpg': 'web/tag.jpg',
   'fingerprint.js': 'web/fingerprint.js',
   'app.js': 'web/app.js',
   'vendor/leaflet/leaflet.js': 'web/vendor/leaflet/leaflet.js',
@@ -43,6 +45,10 @@ export async function build() {
   const body = html.match(/<body>([\s\S]*)<\/body>/)[1];
   const consoleHtml = await readFile(r('dev/artifact/console.html'), 'utf8');
 
+  // The artifact publishes its files at its own root, so absolute paths in
+  // the app become relative. The head is the platform's, so the app's head
+  // scripts come first in the body, after the test-bench shim.
+  const relative = (h) => h.replace(/(src|href)="\/(?!\/)/g, '$1="');
   const page = [
     '<title>Woof Tag Tester</title>',
     '<meta name="claude:viewport-fit-sides" content="cover">',
@@ -50,11 +56,11 @@ export async function build() {
     '<link rel="stylesheet" href="vendor/leaflet/leaflet.css">',
     '<link rel="stylesheet" href="styles.css">',
     '<link rel="stylesheet" href="harness.css">',
-    body
-      .replace(/(src|href)="\/(?!\/)/g, '$1="')
-      .replace('<script src="config.js"></script>', '<script src="harness-pre.js"></script>\n  <script src="config.js"></script>')
-      .replace(/(\s*<script src="config.js">)/, `\n${consoleHtml}$1`)
-      .trim(),
+    '<script src="harness-pre.js"></script>',
+    '<script src="config.js"></script>',
+    '<script src="mode.js"></script>',
+    relative(body).trim(),
+    consoleHtml.trim(),
     '<script type="module" src="harness.mjs"></script>',
     '',
   ].join('\n');

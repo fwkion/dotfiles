@@ -48,7 +48,7 @@ anything:
 | Layer | What it does |
 |---|---|
 | Edge, site (`infra/cloudfront/site-rewrite.js`) | Serves `index.html` for `/T/<anything>`, so the tag URL works on a static S3 site. |
-| Page (`app.js`) | Reads the key from the path (case-insensitive). Without the right key it shows the page but collects nothing, calls no API and never asks for location. "I've found this dog" is replaced by "scan the QR code on my tag". With it, every API call carries `?t=<key>`. |
+| Page (`mode.js`, `app.js`) | `mode.js` runs in `<head>` and reads the key from the path (case-insensitive) before anything is drawn. Without the right key the page is only the tag picture (`web/tag.jpg`) on white: nothing is collected, no API is called, no location prompt. With it, the app shows and every API call carries `?t=<key>`. |
 | Edge, API (`infra/cloudfront/api-gate.js`) | CloudFront Function on `/api/*` returns 404 unless it's a POST with the right `?t=`. API Gateway and Lambda never run, so a bot hammering the API costs only CloudFront Function invocations. |
 | Lambda (`TAG_KEY`) | Returns 404 before touching DynamoDB or Telegram (backstop). |
 
