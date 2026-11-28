@@ -6,7 +6,7 @@ pointing at a map or giving a what3words address. The page never shows his
 name.
 
 ```
-woof/
+woof
 ├── web/              static site (S3). No build step, no runtime CDN.
 │   ├── index.html    landing → "I've found this dog" form → thank-you
 │   ├── app.js        visit recording, geolocation, maps, claim form
@@ -24,20 +24,35 @@ woof/
 ## Run it locally
 
 ```sh
-cd woof
 npm test                      # API unit tests
 npm run dev                   # http://localhost:8080
 ```
 
 Locally, records go to `dev/data.json` and notifications print to the
-terminal. To get real Telegram messages while testing:
-
-```sh
-TELEGRAM_BOT_TOKEN=123:abc TELEGRAM_CHAT_IDS=-100123 DOG_NAME=Ollie npm run dev
-```
+terminal. To get real Telegram messages while testing, copy `.env.example`
+to `.env` (gitignored) and fill in the bot token and chat id. Never put the
+token in `web/` or `config.js`: anything there is public.
 
 (Browsers only allow geolocation on `https://` or `localhost`. To try it
 from a phone, use a tunnel such as `cloudflared tunnel --url http://localhost:8080`.)
+
+## Only tag scans run the backend
+
+The QR code points at `https://woof.fwkion.com/?t=8ulAfiYb`. The key
+(`tagKey` in `web/config.js`) isn't secret, because it's printed on the tag.
+It keeps crawlers, link previews and people typing the address from running
+anything:
+
+| Layer | Without the key |
+|---|---|
+| Page (`app.js`) | Shows the page, collects nothing, calls no API, never asks for location. "I've found this dog" is replaced by "scan the QR code on my tag". |
+| Edge (`infra/cloudfront/api-gate.js`) | CloudFront Function on `/api/*` returns 404. API Gateway and Lambda never run, so a bot hammering the API costs only CloudFront Function invocations. |
+| Lambda (`TAG_KEY`) | Returns 404 before touching DynamoDB or Telegram (backstop). |
+
+To change the key, update `tagKey`, `TAG_KEY` and the Terraform variable
+together, and print a new QR code. Old tags then stop working.
+
+Locally, open `http://localhost:8080/?t=8ulAfiYb`.
 
 ## What gets captured
 
@@ -97,6 +112,7 @@ alert is hard to miss.
 | Env var | Required | Purpose |
 |---|---|---|
 | `TABLE_NAME` | yes | DynamoDB table, partition key `id` (String) |
+| `TAG_KEY` | yes | must match `tagKey` in `web/config.js`; requests without `?t=<key>` get 404 |
 | `TELEGRAM_BOT_TOKEN` | yes | bot token |
 | `TELEGRAM_CHAT_IDS` | yes | comma-separated chat ids |
 | `DOG_NAME` | no | used in *your* notifications only (default "the dog") |
@@ -117,7 +133,9 @@ Recommended shape: **one CloudFront distribution for `woof.fwkion.com`**
 - default behaviour → S3 bucket (private, Origin Access Control), `index.html`
   as default root object
 - `/api/*` behaviour → API Gateway HTTP API (or a Lambda Function URL with
-  OAC), caching disabled, all methods allowed
+  OAC), caching disabled, all methods allowed, **query strings forwarded**,
+  and the `infra/cloudfront/api-gate.js` CloudFront Function on viewer-request
+  (`templatefile(..., { tag_key = var.tag_key })`)
 - origin request policy for `/api/*` must forward `User-Agent`,
   `Accept-Language`, `Sec-CH-UA*`, and **`CloudFront-Viewer-Address`** plus
   the `CloudFront-Viewer-*` geo headers (country, city, region, postal code,
@@ -131,10 +149,11 @@ Recommended shape: **one CloudFront distribution for `woof.fwkion.com`**
 With the API on the same origin there is no CORS, and `config.js` keeps
 `apiBase: '/api'`.
 
-Abuse protection: anyone can POST to the API, so use API Gateway stage
-throttling (for example 5 rps, burst 10) and/or a low reserved concurrency on
-the Lambda, so a script can't flood your phones or your bill.
+Abuse protection: the edge gate stops untagged requests, but the key is
+readable on the tag, so also set API Gateway stage throttling (for example
+5 rps, burst 10) and/or a low reserved concurrency on the Lambda, so a
+script can't flood your phones or your bill.
 
-**QR code**: encode `https://woof.fwkion.com/?t=tag` (the `t` param shows up
-in notifications, so you can tell tag scans apart from links you've shared).
+**QR code**: encode `https://woof.fwkion.com/?t=8ulAfiYb` (see "Only tag
+scans run the backend" above).
 Use high error correction (level H), because tags get scratched.

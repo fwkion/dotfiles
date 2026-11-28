@@ -105,7 +105,10 @@
 #tc button:disabled { opacity: 0.55; cursor: default; }
 #tc button.tc-danger { border-color: var(--tc-alert-ink); color: var(--tc-alert-ink); }
 #tc button:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: 2px; }
-#tc-geo-status, #tc-storage, #tc-feed-note { color: var(--tc-dim); font-size: 0.85rem; }
+#tc .tc-check { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 600; cursor: pointer; }
+#tc .tc-check input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--tc-accent); }
+#tc .tc-check code { font-family: var(--tc-mono); font-size: 0.85em; }
+#tc-geo-status, #tc-storage, #tc-feed-note, .tc-note { color: var(--tc-dim); font-size: 0.85rem; }
 
 /* Telegram-style feed */
 #tc-feed {

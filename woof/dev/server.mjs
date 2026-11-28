@@ -4,15 +4,23 @@
 //   node dev/server.mjs            -> http://localhost:8080
 //   PORT=3000 node dev/server.mjs
 //
-// Records go to dev/data.json. Set TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_IDS to
-// get real phone notifications while testing; otherwise they're printed here.
+// Records go to dev/data.json. Put TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_IDS in
+// .env (see .env.example) to get real phone notifications while testing;
+// otherwise they're printed here.
 // Note: browsers only allow geolocation on https or localhost.
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { handler } from '../api/handler.mjs';
+import { existsSync } from 'node:fs';
+
+// Load secrets (Telegram token, chat ids) from woof/.env if present, before
+// the API modules read process.env. Values already set in the shell win.
+const envFile = fileURLToPath(new URL('../.env', import.meta.url));
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+
+const { handler } = await import('../api/handler.mjs');
 
 const root = fileURLToPath(new URL('../web/', import.meta.url));
 const port = Number(process.env.PORT || 8080);

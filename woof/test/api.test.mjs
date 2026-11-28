@@ -143,3 +143,33 @@ test('visit notification mentions WebRTC IPs that differ from the HTTP IP', () =
   assert.match(msg, /9\.9\.9\.9/);
   assert.match(msg, /visit #3/);
 });
+
+// ---------------------------------------------------------------------------
+// Tag gate
+
+test('Lambda rejects requests without the tag key when TAG_KEY is set', async () => {
+  process.env.TAG_KEY = 'k3y';
+  try {
+    const call = (qs) =>
+      handler({ rawPath: '/api/visit', rawQueryString: qs, body: '{}', headers: {}, requestContext: { http: { method: 'POST', sourceIp: '1.2.3.4' } } });
+    assert.equal((await call('')).statusCode, 404);
+    assert.equal((await call('t=wrong')).statusCode, 404);
+    assert.equal((await call('t=k3y')).statusCode, 201);
+    const viaParams = await handler({ rawPath: '/api/visit', queryStringParameters: { t: 'k3y' }, body: '{}', headers: {}, requestContext: { http: { method: 'POST' } } });
+    assert.equal(viaParams.statusCode, 201);
+    assert.equal((await handler({ rawPath: '/api/health', requestContext: { http: { method: 'GET' } } })).statusCode, 200);
+  } finally {
+    delete process.env.TAG_KEY;
+  }
+});
+
+test('CloudFront edge function only lets tagged POSTs through', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = (await readFile(new URL('../infra/cloudfront/api-gate.js', import.meta.url), 'utf8')).replace('${tag_key}', 'k3y');
+  const gate = new Function(`${src}; return handler;`)();
+  const req = (method, t) => ({ request: { method, uri: '/api/visit', querystring: t === undefined ? {} : { t: { value: t } } } });
+  assert.equal(gate(req('POST', 'k3y')).uri, '/api/visit');
+  assert.equal(gate(req('POST', 'nope')).statusCode, 404);
+  assert.equal(gate(req('POST')).statusCode, 404);
+  assert.equal(gate(req('GET', 'k3y')).statusCode, 404);
+});

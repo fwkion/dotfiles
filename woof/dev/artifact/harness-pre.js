@@ -27,7 +27,11 @@
 
   var resolveApi;
   var apiReady = new Promise(function (r) { resolveApi = r; });
-  window.__woof = { setApi: function (api) { resolveApi(api); }, simulatedHeaders: SIMULATED };
+  // Artifacts can't carry ?t=<key> in their URL, so the console decides
+  // whether this load counts as a QR-tag scan (remembered for this tab).
+  var simulateScan = true;
+  try { simulateScan = sessionStorage.getItem('woof_untagged') !== '1'; } catch (e) {}
+  window.__woof = { setApi: function (api) { resolveApi(api); }, simulatedHeaders: SIMULATED, simulateScan: simulateScan };
 
   var realFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
@@ -42,6 +46,7 @@
       return api.handler({
         version: '2.0',
         rawPath: url.pathname,
+        rawQueryString: url.search.slice(1),
         headers: headers,
         body: init.body || '',
         requestContext: { http: { method: init.method || 'GET', sourceIp: '130.176.0.1' } },

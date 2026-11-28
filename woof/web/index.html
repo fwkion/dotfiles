@@ -16,13 +16,14 @@
     <section id="home" class="card">
       <img id="photo" class="photo" alt="Photo of the dog" hidden>
       <div id="paw" class="paw" aria-hidden="true">🐶</div>
-      <h1>Hi! You've scanned my tag.</h1>
+      <h1 id="home-title">Hi! You've scanned my tag.</h1>
       <p class="lead">
         If I'm out on my own, I'm probably lost and my family is worried sick.
         Please help me get home!
       </p>
 
       <button id="found-btn" class="btn btn-primary btn-big" type="button">🐾 I've found this dog</button>
+      <p id="untagged-note" class="banner" hidden>Found me? Please scan the QR code on my tag so my family is told where I am.</p>
 
       <div id="contact-direct" class="contact" hidden>
         <p>Or contact my family directly:</p>
@@ -113,7 +114,7 @@
     </section>
   </main>
 
-  <footer class="muted small">
+  <footer id="privacy" class="muted small">
     This page records each visit (device and browser details, IP address and approximate location, plus precise
     location if you allow it) and sends it to my owners so they can find me if I'm lost. It isn't shared with anyone else.
   </footer>

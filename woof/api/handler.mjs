@@ -5,6 +5,8 @@
 //   POST /api/visit/{id}/location   precise browser location for that visit
 //   POST /api/found                 "I've found this dog" claim
 //
+// Every route except /health needs ?t=<TAG_KEY> (the key on the QR code).
+//
 // The "/api" prefix is optional so the function works both behind a CloudFront
 // "/api/*" behaviour and on its own domain.
 
@@ -21,6 +23,11 @@ export async function handler(event) {
   const path = (event.rawPath || event.path || '/').replace(/^\/api(?=\/)/, '').replace(/\/+$/, '') || '/';
 
   if (method === 'OPTIONS') return respond(204);
+
+  // Tag gate (also enforced at the edge by infra/cloudfront/api-gate.js, so
+  // in production bad requests never get this far). Unset = no gate (dev).
+  const key = process.env.TAG_KEY;
+  if (key && path !== '/health' && tagParam(event) !== key) return respond(404, { error: 'not found' });
 
   try {
     if (method === 'POST' && path === '/visit') return await visit(event);
@@ -116,6 +123,12 @@ async function found(event) {
 }
 
 // ---------------------------------------------------------------------------
+
+function tagParam(event) {
+  const name = process.env.TAG_PARAM || 't';
+  if (event.queryStringParameters && name in event.queryStringParameters) return event.queryStringParameters[name];
+  return new URLSearchParams(event.rawQueryString || '').get(name) ?? undefined;
+}
 
 function parseBody(event) {
   let raw = event.body || '';

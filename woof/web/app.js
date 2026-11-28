@@ -5,6 +5,14 @@
   var API = (cfg.apiBase || '/api').replace(/\/+$/, '');
   var $ = function (id) { return document.getElementById(id); };
 
+  // Only a visit from the QR tag (URL carries ?t=<tagKey>) talks to the API,
+  // so crawlers and stray visits never run the backend. The key also goes on
+  // every API call, where CloudFront and the Lambda check it again.
+  var TAG_PARAM = cfg.tagParam || 't';
+  var tag = new URLSearchParams(location.search).get(TAG_PARAM);
+  if (window.__woof && window.__woof.simulateScan) tag = cfg.tagKey; // artifact test bench
+  var tagged = !cfg.tagKey || tag === cfg.tagKey;
+
   var state = {
     visitId: null,
     approx: null,        // rough location from IP, returned by the API
@@ -18,7 +26,8 @@
   // API
 
   function post(path, body) {
-    return fetch(API + path, {
+    var url = API + path + (tag ? '?' + TAG_PARAM + '=' + encodeURIComponent(tag) : '');
+    return fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -38,8 +47,8 @@
     });
   }
 
-  // 1. Record the visit as soon as the page loads.
-  var visitReady = window.collectFingerprint(2000)
+  // 1. Record the visit as soon as the page loads (tag scans only).
+  var visitReady = !tagged ? new Promise(function () {}) : window.collectFingerprint(2000)
     .catch(function () { return { userAgent: navigator.userAgent, fingerprintError: true }; })
     .then(function (fp) {
       state.client = fp;
@@ -331,6 +340,17 @@
     ['whatsapp-link', 'thanks-whatsapp'].forEach(function (id) { $(id).href = wa; });
     $('contact-direct').hidden = false;
     $('thanks-contact').hidden = false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Not opened from the tag: show the page, but record and send nothing.
+
+  if (!tagged) {
+    $('home-title').textContent = 'Hi there! 👋';
+    $('found-btn').hidden = true;
+    $('untagged-note').hidden = false;
+    $('privacy').hidden = true; // nothing is recorded on this visit
+    return;
   }
 
   // ---------------------------------------------------------------------------

@@ -77,6 +77,8 @@ const dbReady = (async () => {
 })();
 
 db = await dbReady;
+// Same gate as production: the handler rejects calls without the tag key.
+if (window.WOOF_CONFIG && window.WOOF_CONFIG.tagKey) process.env.TAG_KEY = window.WOOF_CONFIG.tagKey;
 woof.setApi({ handler });
 setStorageNote();
 if (db) subscribe();
@@ -145,7 +147,9 @@ function renderFeed(items) {
   if (!items.length) {
     const empty = document.createElement('p');
     empty.className = 'tc-empty';
-    empty.textContent = 'No notifications yet. Each page load sends one; allow location or submit the form to see more.';
+    empty.textContent = woof.simulateScan
+      ? 'No notifications yet. Each tag scan sends one; allow location or submit the form to see more.'
+      : 'No notifications: this visit didn\'t come from the QR tag, so nothing is sent.';
     feed.append(empty);
     return;
   }
@@ -229,6 +233,12 @@ $('tc-move').onclick = () => {
   g.move(p);
 };
 $('tc-reload').onclick = () => location.reload();
+
+$('tc-scan').checked = woof.simulateScan;
+$('tc-scan').onchange = () => {
+  try { sessionStorage.setItem('woof_untagged', $('tc-scan').checked ? '0' : '1'); } catch {}
+  location.reload();
+};
 
 // ---------------------------------------------------------------------------
 // Clear test data (two-step, no dialogs in the sandbox)
